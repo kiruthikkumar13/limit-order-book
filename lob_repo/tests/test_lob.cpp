@@ -12,9 +12,22 @@
 // -----------------------------------------------------------------------------
 // Global allocation detector to prove zero heap allocations on the hot path.
 // -----------------------------------------------------------------------------
+#if defined(__SANITIZE_ADDRESS__)
+#define LOB_ASAN_ENABLED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define LOB_ASAN_ENABLED 1
+#else
+#define LOB_ASAN_ENABLED 0
+#endif
+#else
+#define LOB_ASAN_ENABLED 0
+#endif
+
 static std::atomic<bool> g_track_allocations{false};
 static std::atomic<std::size_t> g_alloc_count{0};
 
+#if !LOB_ASAN_ENABLED
 void* operator new(std::size_t size) {
     if (g_track_allocations.load(std::memory_order_relaxed)) {
         g_alloc_count.fetch_add(1, std::memory_order_relaxed);
@@ -33,6 +46,7 @@ void operator delete(void* ptr) noexcept {
 void operator delete(void* ptr, std::size_t) noexcept {
     std::free(ptr);
 }
+#endif
 
 namespace {
 

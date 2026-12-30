@@ -19,8 +19,8 @@ namespace lob {
 // Total footprint per side: ~8.3 KB (resides permanently in L1 data cache).
 template <std::size_t NumTicks = 65536>
 class HierarchicalBitmap {
-    static_assert(NumTicks >= 64 && NumTicks <= 262144 && (NumTicks % 4096 == 0),
-                  "NumTicks must be a multiple of 4096 in [64, 262144]");
+    static_assert(NumTicks >= 4096 && NumTicks <= 262144 && (NumTicks % 4096 == 0),
+                  "NumTicks must be a multiple of 4096 in [4096, 262144]");
 
     static constexpr std::size_t kL2Words = NumTicks / 64;
     static constexpr std::size_t kL1Words = kL2Words / 64;
