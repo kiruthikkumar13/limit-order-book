@@ -40,7 +40,6 @@ export interface SimSnapshot {
   imbalanceL3: number | null;
   activeOrders: number;
   poolHighWaterMark: number;
-  poolCapacity: number;
   freeListSize: number;
   sequence: number;
   lastMessage: string;
@@ -55,7 +54,7 @@ export interface SimSnapshot {
 }
 
 const POOL_CAPACITY = 128;
-const BITMAP_BASE_TICK = 9984; // Aligns cleanly to 64-tick L2 word [9984..10047]
+const BITMAP_BASE_TICK = 9984;
 
 export class SimLimitOrderBook {
   private bids = new Map<number, SimOrder[]>();
@@ -66,7 +65,7 @@ export class SimLimitOrderBook {
   private nextOrderId = 1;
   private sequence = 0;
   private trades: SimTrade[] = [];
-  private lastMessage = 'Ready';
+  private lastMessage = '';
   public stpMode: StpMode = 'None';
 
   constructor() {
@@ -74,12 +73,8 @@ export class SimLimitOrderBook {
   }
 
   private allocSlot(): number | null {
-    if (this.freeList.length > 0) {
-      return this.freeList.pop()!;
-    }
-    if (this.bumpCursor < POOL_CAPACITY) {
-      return this.bumpCursor++;
-    }
+    if (this.freeList.length > 0) return this.freeList.pop()!;
+    if (this.bumpCursor < POOL_CAPACITY) return this.bumpCursor++;
     return null;
   }
 
@@ -96,7 +91,7 @@ export class SimLimitOrderBook {
     this.nextOrderId = 1;
     this.sequence = 0;
     this.trades = [];
-    this.lastMessage = 'Book cleared';
+    this.lastMessage = 'Cleared';
   }
 
   public seed() {
@@ -119,7 +114,7 @@ export class SimLimitOrderBook {
     for (const [side, price, qty, traderId] of initial) {
       this.addOrder(side, 'Limit', price, qty, traderId);
     }
-    this.lastMessage = 'Seeded 13 resting orders across 10 integer tick levels';
+    this.lastMessage = 'Seeded';
   }
 
   private sortedBidPrices(): number[] {
@@ -160,25 +155,19 @@ export class SimLimitOrderBook {
   ): string {
     const qty = Math.floor(quantity);
     const px = Math.floor(price);
-    if (qty <= 0) {
-      this.lastMessage = 'Rejected: quantity must be > 0';
-      return this.lastMessage;
-    }
+    if (qty <= 0) return (this.lastMessage = 'RejectedInvalid');
     if (type !== 'Market' && (px < BITMAP_BASE_TICK || px > BITMAP_BASE_TICK + 63)) {
-      this.lastMessage = `RejectedOutOfRange: tick must be in [${BITMAP_BASE_TICK}, ${BITMAP_BASE_TICK + 63}]`;
-      return this.lastMessage;
+      return (this.lastMessage = `Out of range [${BITMAP_BASE_TICK}..${BITMAP_BASE_TICK + 63}]`);
     }
 
     const orderId = explicitId ?? this.nextOrderId++;
     if (type === 'FOK' && !this.canFillAll(side, type, px, qty, traderId)) {
-      this.lastMessage = `Order #${orderId} RejectedFOK (insufficient fillable liquidity at ${px})`;
-      return this.lastMessage;
+      return (this.lastMessage = `#${orderId} RejectedFOK`);
     }
 
     const entrySeq = ++this.sequence;
     let remaining = qty;
     let filled = 0;
-    let tradesNow = 0;
     let stpCancelled = false;
 
     const oppMap = side === 'Buy' ? this.asks : this.bids;
@@ -215,7 +204,6 @@ export class SimLimitOrderBook {
         const fillQty = Math.min(remaining, resting.quantity);
         remaining -= fillQty;
         filled += fillQty;
-        tradesNow++;
         resting.quantity -= fillQty;
 
         this.trades.unshift({
@@ -236,35 +224,16 @@ export class SimLimitOrderBook {
           i++;
         }
       }
-      if (queue.length === 0) {
-        oppMap.delete(bestOpp);
-      }
+      if (queue.length === 0) oppMap.delete(bestOpp);
       if (stpCancelled) break;
     }
 
-    if (stpCancelled) {
-      this.lastMessage = `Order #${orderId} stopped by STP (${this.stpMode}), filled ${filled}`;
-      return this.lastMessage;
-    }
-
-    if (remaining === 0) {
-      this.lastMessage = `Order #${orderId} Filled (${filled} across ${tradesNow} trade${tradesNow === 1 ? '' : 's'})`;
-      return this.lastMessage;
-    }
-
-    if (type === 'Market' || type === 'IOC' || type === 'FOK') {
-      this.lastMessage =
-        filled > 0
-          ? `Order #${orderId} PartiallyFilled (${filled} filled, ${remaining} cancelled)`
-          : `Order #${orderId} Cancelled (no crossing liquidity)`;
-      return this.lastMessage;
-    }
+    if (stpCancelled) return (this.lastMessage = `#${orderId} STP (${this.stpMode})`);
+    if (remaining === 0) return (this.lastMessage = `#${orderId} Filled ${filled}`);
+    if (type !== 'Limit') return (this.lastMessage = `#${orderId} ${filled > 0 ? `Partial ${filled}` : 'Cancelled'}`);
 
     const slot = this.allocSlot();
-    if (slot === null) {
-      this.lastMessage = `Order #${orderId} RejectedPoolFull`;
-      return this.lastMessage;
-    }
+    if (slot === null) return (this.lastMessage = `#${orderId} RejectedPoolFull`);
 
     const sideMap = side === 'Buy' ? this.bids : this.asks;
     const queue = sideMap.get(px) ?? [];
@@ -272,11 +241,7 @@ export class SimLimitOrderBook {
     sideMap.set(px, queue);
     this.orderIndex.set(orderId, { side, price: px });
 
-    this.lastMessage =
-      filled > 0
-        ? `Order #${orderId} PartiallyFilled (${filled} filled, ${remaining} rested at ${px})`
-        : `Order #${orderId} Accepted (${remaining} @ ${px}, pool slot ${slot})`;
-    return this.lastMessage;
+    return (this.lastMessage = `#${orderId} ${filled > 0 ? `Partial ${filled} · Rest ${remaining}` : `Accepted ${remaining} @ ${px}`}`);
   }
 
   public cancelOrder(orderId: number) {
@@ -293,7 +258,7 @@ export class SimLimitOrderBook {
     }
     this.orderIndex.delete(orderId);
     this.sequence++;
-    this.lastMessage = `Cancelled order #${orderId} (slot returned to intrusive free-list)`;
+    this.lastMessage = `#${orderId} Cancelled`;
   }
 
   public modifyOrder(orderId: number, newPrice: number, newQty: number) {
@@ -305,22 +270,19 @@ export class SimLimitOrderBook {
     const ord = queue.find((o) => o.id === orderId);
     if (!ord) return;
     const q = Math.floor(newQty);
-    if (q <= 0) {
-      this.cancelOrder(orderId);
-      return;
-    }
+    if (q <= 0) return this.cancelOrder(orderId);
 
     if (newPrice === ord.price && q <= ord.quantity) {
       ord.quantity = q;
       this.sequence++;
-      this.lastMessage = `Modified #${orderId} in-place to qty ${q} (FIFO priority preserved)`;
+      this.lastMessage = `#${orderId} → ${q} (FIFO kept)`;
       return;
     }
 
     const { side, traderId } = ord;
     this.cancelOrder(orderId);
     this.addOrder(side, 'Limit', newPrice, q, traderId, orderId);
-    this.lastMessage = `Modified #${orderId} to ${q} @ ${newPrice} (moved to queue tail, priority reset)`;
+    this.lastMessage = `#${orderId} → ${q} @ ${newPrice} (FIFO reset)`;
   }
 
   public snapshot(): SimSnapshot {
@@ -349,9 +311,7 @@ export class SimLimitOrderBook {
     if (bestBid !== null && bestAsk !== null) {
       const bv = bids[0].totalVolume;
       const av = asks[0].totalVolume;
-      if (bv + av > 0) {
-        microprice = (bestBid * av + bestAsk * bv) / (bv + av);
-      }
+      if (bv + av > 0) microprice = (bestBid * av + bestAsk * bv) / (bv + av);
     }
 
     const obi = (depth: number): number | null => {
@@ -383,7 +343,6 @@ export class SimLimitOrderBook {
       imbalanceL3: obi(3),
       activeOrders: this.orderIndex.size,
       poolHighWaterMark: this.bumpCursor,
-      poolCapacity: POOL_CAPACITY,
       freeListSize: this.freeList.length,
       sequence: this.sequence,
       lastMessage: this.lastMessage,

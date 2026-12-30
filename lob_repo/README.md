@@ -89,47 +89,12 @@ ctest --test-dir build --output-on-failure
 ./build/bench_lob
 ```
 
-Direct `g++` compilation without CMake:
-
-```bash
-g++ -std=c++20 -O3 -march=native -Wall -Wextra -Werror -Iinclude tests/test_lob.cpp -o test_lob && ./test_lob
-g++ -std=c++20 -O3 -march=native -Wall -Wextra -Werror -Iinclude tests/fuzz_differential.cpp -o fuzz_differential && ./fuzz_differential
-g++ -std=c++20 -O3 -march=native -Wall -Wextra -Werror -Iinclude benchmarks/bench_lob.cpp -o bench_lob && ./bench_lob
-```
-
----
-
-## Benchmark Results (Template)
-
-Paste your local machine's `./build/bench_lob` output below:
+## Benchmark Results
 
 ```text
-CPU / Compiler : <e.g., AMD EPYC 9654 / GCC 13.2 -O3 -march=native>
+CPU / Compiler : <CPU / compiler flags>
 Operations     : 500000
 Uninstrumented : <X.X> M ops/sec (<XX.X> ns/op avg)
 Latency (ns)   : p50=<XX>  p90=<XX>  p99=<XX>  p99.9=<XXX>
 Latency (cyc)  : p50=<XX>  p90=<XX>  p99=<XX>  p99.9=<XXX>
-```
-
----
-
-## Repository Layout
-
-```text
-lob/
-├── CMakeLists.txt
-├── README.md
-├── include/
-│   └── lob/
-│       ├── types.hpp
-│       ├── object_pool.hpp
-│       ├── flat_order_map.hpp
-│       ├── price_bitmap.hpp
-│       ├── event_listener.hpp
-│       └── order_book.hpp
-├── tests/
-│   ├── test_lob.cpp
-│   └── fuzz_differential.cpp
-└── benchmarks/
-    └── bench_lob.cpp
 ```
