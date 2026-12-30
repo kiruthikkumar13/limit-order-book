@@ -1,0 +1,6 @@
+{
+  "name": "ZeroAlloc LOB — C++20 Limit Order Book & Matching Engine",
+  "description": "Header-only, zero-allocation C++20 Limit Order Book repository with hierarchical 64-bit bitmaps, intrusive FIFO price levels, differential fuzz testing, micro-benchmarks, and an interactive book simulator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
